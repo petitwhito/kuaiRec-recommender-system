@@ -143,15 +143,31 @@ class KuaiRecRecommender:
         return self.seq_model.predict_next(sequence, k=n, normalize=True)
     
     def recommend(self, user_id, n=10, weights=None):
-        """Generate recommendations using all available models."""
+        """Generate recommendations by combining the available models.
+
+        Only the collaborative, content-based and sequence-aware models are
+        combined. The LightGBM hybrid model is loaded in ``load_models`` but
+        is not wired into this combination yet (it needs a feature store
+        that does not exist in this codebase), so asking for a positive
+        'hybrid' weight raises ``NotImplementedError`` instead of silently
+        ignoring it. Missing keys in ``weights`` default to 0.
+        """
         # Default weights
         if weights is None:
             weights = {
                 'collaborative': 0.4,
                 'content': 0.3,
-                'sequence': 0.2,
-                'hybrid': 0.1
+                'sequence': 0.2
             }
+
+        if weights.get('hybrid', 0) > 0:
+            raise NotImplementedError(
+                "The 'hybrid' model is not wired into recommend() yet: "
+                "the LightGBM model is loaded but never combined, so a "
+                "positive 'hybrid' weight would silently do nothing. "
+                "Use collaborative/content/sequence weights, or implement "
+                "the hybrid feature store first."
+            )
         
         # Normalize weights
         total = sum(weights.values())
@@ -167,16 +183,16 @@ class KuaiRecRecommender:
         
         # Add collaborative filtering recommendations
         for item_id, score in cf_recs:
-            all_items[item_id] = all_items.get(item_id, 0) + score * weights['collaborative']
+            all_items[item_id] = all_items.get(item_id, 0) + score * weights.get('collaborative', 0)
         
         # Add content-based recommendations
         for item_id, score in content_recs:
-            all_items[item_id] = all_items.get(item_id, 0) + score * weights['content']
+            all_items[item_id] = all_items.get(item_id, 0) + score * weights.get('content', 0)
         
         # Add sequence-aware recommendations
         for item_id, score in seq_recs:
             # Scores are already normalized in the SequentialRules model
-            all_items[item_id] = all_items.get(item_id, 0) + score * weights['sequence']
+            all_items[item_id] = all_items.get(item_id, 0) + score * weights.get('sequence', 0)
         
         # Sort by score and return top N
         sorted_items = sorted(all_items.items(), key=lambda x: x[1], reverse=True)

@@ -67,7 +67,7 @@ This project follows a comprehensive pipeline for developing recommender systems
 3. **Recommendation Models**:
    - Collaborative Filtering: User-based and item-based approaches
    - Content-Based: Recommending items based on content features
-   - Hybrid: Combining collaborative and content-based approaches
+   - Hybrid: Combining collaborative and content-based approaches (LightGBM model trained in the notebooks, but not yet wired into `src/recommender.py` — see the note under Main Results)
    - Sequence-Aware: Considering the sequence of user interactions
 
 4. **Evaluation**: Measuring the effectiveness of recommendation models using various metrics (RMSE, MAE, Precision, Recall, F1-Score).
@@ -83,6 +83,18 @@ This project follows a comprehensive pipeline for developing recommender systems
 | Sequence-aware | 0.95        | 0.0145    | 0.92   | 0.95    |
 | Hybrid         | 0.95        | 0.0145    | 0.92   | 0.95    |
 | Combined       | 0.96        | 0.0145    | 0.92   | 0.95    |
+
+> **Note on the Hybrid row (added 2026-12-15):** these Hybrid numbers are
+> **not reproducible with the current code**. `KuaiRecRecommender.recommend()`
+> loaded the LightGBM hybrid model but never used it when combining scores,
+> so evaluating "hybrid" with weight 1.0 actually returned the other models'
+> items with scores of 0.0. `recommend()` now raises `NotImplementedError`
+> for a positive `hybrid` weight until the hybrid model is wired in (it
+> needs a feature store that does not exist yet), and `evaluate_per_model`
+> no longer reports a hybrid row. The Combined row likewise included a
+> nominal 0.1 hybrid weight that had no effect on the ranking. The table is
+> kept as a historical record of the notebook experiments, not as validated
+> output of `src/`.
 
 **Best Model**: The collaborative filtering approach consistently outperformed other models across all evaluation metrics, particularly in precision and recall. The combined model (ensemble approach) came in as a close second, showing the benefit of integrating multiple recommendation strategies.
 

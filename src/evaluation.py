@@ -151,13 +151,16 @@ def evaluate_per_model(recommender, test_interactions_df, users=None, k_values=[
     if users is None:
         users = list(user_interactions.keys())
     
-    # Models to evaluate
+    # Models to evaluate. The LightGBM hybrid model is intentionally
+    # absent: KuaiRecRecommender.recommend() does not combine it yet and
+    # raises NotImplementedError for a positive 'hybrid' weight, so
+    # evaluating it here would only measure the other models with
+    # zeroed scores.
     models = [
-        ('collaborative', {'collaborative': 1.0, 'content': 0.0, 'sequence': 0.0, 'hybrid': 0.0}),
-        ('content', {'collaborative': 0.0, 'content': 1.0, 'sequence': 0.0, 'hybrid': 0.0}),
-        ('sequence', {'collaborative': 0.0, 'content': 0.0, 'sequence': 1.0, 'hybrid': 0.0}),
-        ('hybrid', {'collaborative': 0.0, 'content': 0.0, 'sequence': 0.0, 'hybrid': 1.0}),
-        ('combined', {'collaborative': 0.4, 'content': 0.3, 'sequence': 0.2, 'hybrid': 0.1})
+        ('collaborative', {'collaborative': 1.0, 'content': 0.0, 'sequence': 0.0}),
+        ('content', {'collaborative': 0.0, 'content': 1.0, 'sequence': 0.0}),
+        ('sequence', {'collaborative': 0.0, 'content': 0.0, 'sequence': 1.0}),
+        ('combined', {'collaborative': 0.4, 'content': 0.3, 'sequence': 0.2})
     ]
     
     results = {}
