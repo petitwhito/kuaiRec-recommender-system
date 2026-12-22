@@ -3,8 +3,24 @@ import numpy as np
 import pandas as pd
 from collections import defaultdict
 
+def _check_k(k):
+    """Reject non-positive cutoffs instead of slicing/dividing by them.
+
+    k=0 used to raise ZeroDivisionError in precision_at_k, and k<0
+    silently truncated from the end (average_precision could return
+    negative values).
+    """
+    if k <= 0:
+        raise ValueError(f"k must be positive, got {k!r}")
+
 def precision_at_k(recommended_items, relevant_items, k=10):
-    """Calculate precision@k for a single user."""
+    """Calculate precision@k for a single user.
+
+    Duplicate recommendations count once as hits but still occupy
+    their slots in the denominator; duplicate relevant items are
+    ignored.
+    """
+    _check_k(k)
     if len(recommended_items) == 0:
         return 0.0
         
@@ -18,67 +34,96 @@ def precision_at_k(recommended_items, relevant_items, k=10):
     return hits / len(recommended_items)
 
 def recall_at_k(recommended_items, relevant_items, k=10):
-    """Calculate recall@k for a single user."""
+    """Calculate recall@k for a single user.
+
+    Relevant items are deduplicated: repeated interactions with the
+    same item (as built row by row in evaluate_recommendations) must
+    not lower the recall of a list that found every distinct item.
+    """
+    _check_k(k)
+    relevant_items = set(relevant_items)
     if len(relevant_items) == 0 or len(recommended_items) == 0:
         return 0.0
-        
+
     # Only consider top k recommendations
     if len(recommended_items) > k:
         recommended_items = recommended_items[:k]
-        
+
     # Count hits
-    hits = len(set(recommended_items) & set(relevant_items))
-    
+    hits = len(set(recommended_items) & relevant_items)
+
     return hits / len(relevant_items)
 
 def average_precision(recommended_items, relevant_items, k=10):
-    """Calculate average precision for a single user."""
+    """Calculate average precision for a single user.
+
+    Only the first occurrence of a recommended item can be a hit
+    (later duplicates waste their rank), and relevant items are
+    deduplicated, so the result stays within [0, 1].
+    """
+    _check_k(k)
+    relevant_items = set(relevant_items)
     if len(relevant_items) == 0 or len(recommended_items) == 0:
         return 0.0
-        
+
     # Only consider top k recommendations
     if len(recommended_items) > k:
         recommended_items = recommended_items[:k]
-        
+
     hits = 0
     sum_precision = 0.0
-    
+    seen = set()
+
     for i, item in enumerate(recommended_items):
+        if item in seen:
+            continue
+        seen.add(item)
         if item in relevant_items:
             hits += 1
             precision_at_i = hits / (i + 1)
             sum_precision += precision_at_i
-            
+
     if hits == 0:
         return 0.0
-        
+
     return sum_precision / min(len(relevant_items), k)
 
 def ndcg_at_k(recommended_items, relevant_items, k=10):
-    """Calculate NDCG@k for a single user."""
+    """Calculate NDCG@k for a single user.
+
+    Only the first occurrence of a recommended item gains relevance
+    (later duplicates waste their rank), and relevant items are
+    deduplicated, so the result stays within [0, 1].
+    """
+    _check_k(k)
+    relevant_items = set(relevant_items)
     if len(relevant_items) == 0 or len(recommended_items) == 0:
         return 0.0
-        
+
     # Only consider top k recommendations
     if len(recommended_items) > k:
         recommended_items = recommended_items[:k]
-    
+
     # DCG calculation
     dcg = 0.0
+    seen = set()
     for i, item in enumerate(recommended_items):
+        if item in seen:
+            continue
+        seen.add(item)
         if item in relevant_items:
             # Using binary relevance
             rel = 1
             dcg += rel / np.log2(i + 2)
-    
+
     # Ideal DCG calculation
     ideal_dcg = 0.0
     for i in range(min(len(relevant_items), k)):
         ideal_dcg += 1 / np.log2(i + 2)
-    
+
     if ideal_dcg == 0:
         return 0.0
-        
+
     return dcg / ideal_dcg
 
 def evaluate_recommendations(recommendations_df, test_interactions_df, k_values=[5, 10, 20]):
