@@ -20,10 +20,13 @@ def create_user_features(interaction_df, user_features_df=None):
     user_stats['avg_play_to_duration_ratio'] = user_stats['play_duration_mean'] / user_stats['video_duration_mean']
     
     # Calculate activity level
+    # Rank first so tied interaction counts cannot produce duplicate bin
+    # edges (pd.qcut raises "Bin edges must be unique" in that case, e.g.
+    # when every user has the same number of interactions).
     user_stats['activity_level'] = pd.qcut(
-        user_stats['watch_ratio_count'], 
-        q=5, 
-        labels=['very_low', 'low', 'medium', 'high', 'very_high']
+        user_stats['watch_ratio_count'].rank(method='first'),
+        q=min(5, len(user_stats)),
+        labels=['very_low', 'low', 'medium', 'high', 'very_high'][:min(5, len(user_stats))]
     )
     
     # Merge with user metadata if available
@@ -154,6 +157,12 @@ def create_interaction_features(interaction_df, user_features_df=None, item_feat
 
 def build_interaction_matrix(interaction_df, rating_col='watch_ratio', normalize=False):
     """Build a user-item interaction matrix from interaction data."""
+    # Aggregate repeated (user, item) pairs first: csr_matrix sums duplicate
+    # coordinates, so two interactions at watch_ratio=0.8 would otherwise
+    # become a single 1.6 entry. The mean keeps the value a watch ratio.
+    interaction_df = interaction_df.groupby(
+        ['user_id', 'video_id'], as_index=False)[rating_col].mean()
+
     # Create user and item indices
     user_indices = {user: i for i, user in enumerate(interaction_df['user_id'].unique())}
     item_indices = {item: i for i, item in enumerate(interaction_df['video_id'].unique())}
