@@ -141,21 +141,30 @@ def preprocess_interaction_data(df, timestamp_to_datetime=True):
 
 def create_train_test_split(interaction_df, test_size=0.2, by_user=True, random_state=42):
     """Split data into training and testing sets."""
-    np.random.seed(random_state)
-    
+    rng = np.random.default_rng(random_state)
+
     if by_user:
         # Split interactions for each user
         train_dfs = []
         test_dfs = []
         
         for user_id, user_data in interaction_df.groupby('user_id'):
-            # Shuffle the user's interactions
-            user_data = user_data.sample(frac=1, random_state=random_state)
-            
-            # Split into train and test
-            n_test = max(1, int(len(user_data) * test_size))
-            user_train = user_data.iloc[:-n_test]
-            user_test = user_data.iloc[-n_test:]
+            # Shuffle with a per-user draw from the shared generator: reusing
+            # the same random_state for every user gave users with the same
+            # number of interactions the identical permutation (same test
+            # positions for everyone).
+            user_data = user_data.iloc[rng.permutation(len(user_data))]
+
+            # Split into train and test, always keeping at least one
+            # interaction in train (a single-interaction user used to land
+            # entirely in test, unseen during training).
+            if len(user_data) < 2:
+                n_test = 0
+            else:
+                n_test = min(len(user_data) - 1,
+                             max(1, int(len(user_data) * test_size)))
+            user_train = user_data.iloc[:len(user_data) - n_test]
+            user_test = user_data.iloc[len(user_data) - n_test:]
             
             train_dfs.append(user_train)
             test_dfs.append(user_test)
