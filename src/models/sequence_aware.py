@@ -15,7 +15,20 @@ class SequentialRules:
         self.max_count = 0  
         
     def fit(self, train_df, user_col='user_id', item_col='video_id', time_col='timestamp'):
-        """Train model on user viewing sequences."""
+        """Train model on user viewing sequences.
+
+        Re-fitting replaces the previous state instead of accumulating
+        counts on top of it: after a first fit, ``item_sequences`` and the
+        inner transition dicts are plain dicts (support filtering), so
+        accumulating would double counts on identical data and raise
+        ``KeyError`` on sequences/transitions not seen before.
+        """
+        # Reset learned state so fit() is idempotent and a refit on new
+        # data does not keep stale sequences from the previous training.
+        self.item_sequences = defaultdict(int)
+        self.item_to_items = defaultdict(lambda: defaultdict(int))
+        self.max_count = 0
+
         # Sort data by user and time
         sorted_df = train_df.sort_values([user_col, time_col])
         
@@ -62,7 +75,7 @@ class SequentialRules:
         """
         Predict next items based on a viewing sequence.
         """
-        if not sequence:
+        if not sequence or k <= 0:
             return []
         
         # Focus on the most recent items
